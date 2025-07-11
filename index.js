@@ -32,27 +32,48 @@ async function run() {
     const usersCollection = db.collection("users");
 
     //create user
-    app.post("/user", async (req, res) => {
-      const email = req.body.email;
+    app.post("/users", async (req, res) => {
+      try {
+        const { name, email, photo, category } = req.body;
+        const userExists = await usersCollection.findOne({ email });
+        console.log("user exist", userExists);
 
-      //sign up time
-      const time = new Date();
-      const readableTime = time.toLocaleString("en-us", {
-        timeZone: "Asia/Dhaka",
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
+        const time = new Date();
+        const readableTime = time.toLocaleString("en-us", {
+          timeZone: "Asia/Dhaka",
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true,
+        });
 
-      const user = {
-        email,
-        createdAt: readableTime,
-      };
-      const result = await usersCollection.insertOne(user);
-      res.send(result);
+        const user = {
+          name,
+          email,
+          photo,
+          category,
+          createdAt: readableTime,
+          lastLogin: readableTime,
+        };
+        if (userExists) {
+          const updateResult = await usersCollection.updateOne(
+            { email },
+            { $set: { lastLogin: readableTime } }
+          );
+          console.log("update result", updateResult);
+          return res
+            .status(200)
+            .send({ message: "User already exists", insert: false });
+        }
+
+        const result = await usersCollection.insertOne(user);
+        res.send(result);
+      } catch (err) {
+        console.error("User creation failed:", err);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
     });
 
     // Send a ping to confirm a successful connection
