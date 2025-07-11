@@ -36,7 +36,16 @@ async function run() {
       try {
         const { name, email, photo, category } = req.body;
         const userExists = await usersCollection.findOne({ email });
-        console.log("user exist", userExists);
+        // console.log("user exist", userExists);
+
+        const categoryLower = category?.toLowerCase()
+
+        let coins = 0;
+        if (categoryLower === "worker") {
+          coins = 10;
+        } else if (categoryLower === "buyer") {
+          coins = 50;
+        }
 
         const time = new Date();
         const readableTime = time.toLocaleString("en-us", {
@@ -54,6 +63,7 @@ async function run() {
           email,
           photo,
           category,
+          coins,
           createdAt: readableTime,
           lastLogin: readableTime,
         };
