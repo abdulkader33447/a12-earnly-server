@@ -38,7 +38,7 @@ async function run() {
         const userExists = await usersCollection.findOne({ email });
         // console.log("user exist", userExists);
 
-        const categoryLower = category?.toLowerCase()
+        const categoryLower = category?.toLowerCase();
 
         let coins = 0;
         if (categoryLower === "worker") {
@@ -83,6 +83,24 @@ async function run() {
       } catch (err) {
         console.error("User creation failed:", err);
         res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    //checking, user already exist or not = google login//
+    app.get("/users/check/:email", async (req, res) => {
+      try {
+        const email = req.params.email;
+
+        if (!email) {
+          return res.status(400).send({ message: "email is required" });
+        }
+
+        const user = await usersCollection.findOne({ email });
+
+        res.send({ exists: !!user });
+      } catch (error) {
+        console.error("check user by email failed:", error);
+        res.status(500).send({ message: "internal server error" });
       }
     });
 
