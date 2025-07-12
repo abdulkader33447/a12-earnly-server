@@ -104,6 +104,28 @@ async function run() {
       }
     });
 
+    //user category based get api
+    app.get("/users", async (req, res) => {
+      const email = req.query.email;
+
+      if (!email) {
+        return res.status(400).send({ message: "email query is required" });
+      }
+
+      try {
+        const user = await usersCollection.findOne({ email });
+
+        if (!user) {
+          return res.status(404).send({ message: "user not found" });
+        }
+
+        res.send({ category: user.category || "user" });
+      } catch (error) {
+        console.error("error fetching user category:", error);
+        res.status(500).send({ message: "server error" });
+      }
+    });
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
