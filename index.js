@@ -68,12 +68,13 @@ async function run() {
           createdAt: readableTime,
           lastLogin: readableTime,
         };
+
         if (userExists) {
-          const updateResult = await usersCollection.updateOne(
+          await usersCollection.updateOne(
             { email },
             { $set: { lastLogin: readableTime } }
           );
-          console.log("update result", updateResult);
+
           return res
             .status(200)
             .send({ message: "User already exists", insert: false });
@@ -125,6 +126,34 @@ async function run() {
       } catch (error) {
         console.error("error fetching user category:", error);
         res.status(500).send({ message: "server error" });
+      }
+    });
+
+    // update last login
+    app.patch("/users/lastLogin", async (req, res) => {
+      try {
+        const email = req.query.email;
+        const { lastLogin } = req.body;
+
+        if (!email || !lastLogin) {
+          return res
+            .status(400)
+            .send({ message: "email & lastLogin required" });
+        }
+
+        const result = await usersCollection.updateOne(
+          { email },
+          { $set: { lastLogin } }
+        );
+
+        if (result.modifiedCount > 0) {
+          res.send({ message: "Last login updated", success: true });
+        } else {
+          res.status(404).send({ message: "User not found" });
+        }
+      } catch (error) {
+        console.error("Error updating last login:", error);
+        res.status(500).send({ message: "Internal server error" });
       }
     });
 
