@@ -1,7 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
-const { MongoClient, ServerApiVersion } = require("mongodb");
+const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 dotenv.config();
 
@@ -234,6 +234,20 @@ async function run() {
       } catch (error) {
         console.error("Error fetching tasks", error);
         res.status(500).send({ message: "failed to get tasks" });
+      }
+    });
+
+    //delete a data from task collection
+    app.delete("/tasks/:id", async (req, res) => {
+      const id = req.params.id;
+      const result = await tasksCollection.deleteOne({
+        _id: new ObjectId(id),
+      });
+
+      if (result.deletedCount > 0) {
+        res.send({ success: true });
+      } else {
+        res.status(404).send({ success: false, message: "Task not found" });
       }
     });
 
