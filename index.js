@@ -238,16 +238,58 @@ async function run() {
     });
 
     //delete a data from task collection
-    app.delete("/tasks/:id", async (req, res) => {
-      const id = req.params.id;
-      const result = await tasksCollection.deleteOne({
-        _id: new ObjectId(id),
-      });
+    // app.delete("/tasks/:id", async (req, res) => {
+    //   const id = req.params.id;
+    //   const result = await tasksCollection.deleteOne({
+    //     _id: new ObjectId(id),
+    //   });
 
-      if (result.deletedCount > 0) {
-        res.send({ success: true });
-      } else {
-        res.status(404).send({ success: false, message: "Task not found" });
+    //   if (result.deletedCount > 0) {
+    //     res.send({ success: true });
+    //   } else {
+    //     res.status(404).send({ success: false, message: "Task not found" });
+    //   }
+    // });
+
+    app.delete("/tasks/:id", async (req, res) => {
+      const { id } = req.params;
+
+      try {
+        //1: find the task first
+        const task = await tasksCollection.findOne({ _id: new ObjectId(id) });
+        if (!task) {
+          return res
+            .status(404)
+            .send({ success: false, message: "Tasknot found" });
+        }
+
+        //2: delete the task
+        const deleteResult = await tasksCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+
+        //3: calculate refill amount
+        const refillAmount =
+          parseInt(task.required_workers) * parseInt(task.payable_amount);
+
+        //4: Refund coin if task is uncompleted
+        if (task.status === "pending") {
+          await usersCollection.updateOne(
+            { email: task.email },
+            { $inc: { coins: refillAmount } } //add coin back
+          );
+        }
+
+        res.send({
+          success: true,
+          deletedCount: deleteResult.deletedCount,
+          refill: task.status === "pending" ? refillAmount : 0,
+        });
+      } catch (error) {
+        console.error("Delete task error:", error);
+        res
+          .status(500)
+          .send({ success: false, message: "Failed to delete task" });
       }
     });
 
