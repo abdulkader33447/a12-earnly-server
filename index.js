@@ -204,6 +204,39 @@ async function run() {
       }
     });
 
+    // get api for task based on buyer
+    app.get("/tasks", async (req, res) => {
+      try {
+        const { email, completion_date, title } = req.query;
+
+        const query = {};
+
+        if (email) {
+          query.email = email;
+        }
+
+        if (completion_date) {
+          query.completion_date = completion_date;
+        }
+
+        if (title) {
+          query.title = title;
+        }
+
+        const option = {
+          sort: { createdAt: -1 },
+        };
+
+        console.log("task query", query);
+
+        const tasks = await tasksCollection.find(query, option).toArray();
+        res.send(tasks);
+      } catch (error) {
+        console.error("Error fetching tasks", error);
+        res.status(500).send({ message: "failed to get tasks" });
+      }
+    });
+
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
     console.log(
