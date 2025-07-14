@@ -145,7 +145,35 @@ async function run() {
       }
     });
 
-   
+    // 🪙 Update user coin balance
+    app.patch("/users/coins/:email", async (req, res) => {
+      try {
+        const email = req.params.email;
+        const { coins } = req.body;
+
+        if (!email || coins === undefined) {
+          return res
+            .status(400)
+            .send({ message: "Email and coins are required" });
+        }
+
+        const result = await usersCollection.updateOne(
+          { email },
+          { $set: { coins: coins } }
+        );
+
+        if (result.modifiedCount > 0) {
+          res.send({ message: "Coin updated successfully", success: true });
+        } else {
+          res
+            .status(404)
+            .send({ message: "User not found or coin not changed" });
+        }
+      } catch (error) {
+        console.error("Error updating coin", error);
+        res.status(500).send({ message: "Internal server error" });
+      }
+    });
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
