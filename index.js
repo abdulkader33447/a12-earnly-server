@@ -30,11 +30,12 @@ async function run() {
 
     const db = client.db("earnlyDB");
     const usersCollection = db.collection("users");
+    const tasksCollection = db.collection("tasks");
 
     //create user
     app.post("/users", async (req, res) => {
       try {
-        const { name, email, photo, category } = req.body;
+        const { displayName, email, photoURL, category } = req.body;
         const userExists = await usersCollection.findOne({ email });
         // console.log("user exist", userExists);
 
@@ -59,9 +60,9 @@ async function run() {
         });
 
         const user = {
-          name,
+          displayName,
           email,
-          photo,
+          photoURL,
           category,
           coins,
           createdAt: readableTime,
@@ -104,7 +105,7 @@ async function run() {
       }
     });
 
-    //user category based get api
+    //get user
     app.get("/users", async (req, res) => {
       const email = req.query.email;
 
@@ -114,17 +115,37 @@ async function run() {
 
       try {
         const user = await usersCollection.findOne({ email });
+        console.log("get user", user);
 
         if (!user) {
           return res.status(404).send({ message: "user not found" });
         }
-
-        res.send({ category: user.category || "user" });
+        // { category: user.category || "user" }
+        res.send(user);
       } catch (error) {
         console.error("error fetching user category:", error);
         res.status(500).send({ message: "server error" });
       }
     });
+
+    //task post api
+    app.post("/tasks", async (req, res) => {
+      try {
+        const task = req.body;
+
+        if (!task?.email || !task?.title) {
+          return res.status(400).send({ message: "Missing required fields" });
+        }
+
+        const result = await tasksCollection.insertOne(task);
+        res.status(201).send(result);
+      } catch (error) {
+        console.error("Error creating task:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+   
 
     // Send a ping to confirm a successful connection
     await client.db("admin").command({ ping: 1 });
