@@ -237,7 +237,31 @@ async function run() {
       }
     });
 
-    //delete a data from task collection
+    //task update api
+    app.patch("/tasks/:id", async (req, res) => {
+      const { id } = req.params;
+      const { title, description, submission_info } = req.body;
+
+      const updateDoc = {
+        $set: {
+          ...(title && { title }),
+          ...(description && { description }),
+          ...(submission_info && { submission_info }),
+        },
+      };
+
+      try {
+        const result = await tasksCollection.updateOne(
+          { _id: new ObjectId(id) },
+          updateDoc
+        );
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: "Update failed", err: error });
+      }
+    });
+
+    //simple delete api
     // app.delete("/tasks/:id", async (req, res) => {
     //   const id = req.params.id;
     //   const result = await tasksCollection.deleteOne({
@@ -250,6 +274,8 @@ async function run() {
     //     res.status(404).send({ success: false, message: "Task not found" });
     //   }
     // });
+
+    //delete a data from task collection
 
     app.delete("/tasks/:id", async (req, res) => {
       const { id } = req.params;
