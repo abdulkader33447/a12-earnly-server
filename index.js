@@ -31,6 +31,7 @@ async function run() {
     const db = client.db("earnlyDB");
     const usersCollection = db.collection("users");
     const tasksCollection = db.collection("tasks");
+    const paymentsCollection = db.collection("payments");
 
     //create user
     app.post("/users", async (req, res) => {
@@ -69,12 +70,29 @@ async function run() {
           lastLogin: readableTime,
         };
 
+        // if (userExists) {
+        //   await usersCollection.updateOne(
+        //     { email },
+        //     { $set: { lastLogin: readableTime } }
+        //   );
+
+        //   return res
+        //     .status(200)
+        //     .send({ message: "User already exists", insert: false });
+        // }
+
         if (userExists) {
           await usersCollection.updateOne(
             { email },
-            { $set: { lastLogin: readableTime } }
+            {
+              $set: {
+                lastLogin: readableTime,
+                displayName,
+                photoURL,
+                category, // optional: যদি ইউজার category change করতে পারে
+              },
+            }
           );
-
           return res
             .status(200)
             .send({ message: "User already exists", insert: false });
@@ -99,7 +117,14 @@ async function run() {
 
         const user = await usersCollection.findOne({ email });
 
-        res.send({ exists: !!user });
+        if (user) {
+          res.send({
+            exists: true,
+            category: user.category || null,
+          });
+        } else {
+          res.send({ exists: false });
+        }
       } catch (error) {
         console.error("check user by email failed:", error);
         res.status(500).send({ message: "internal server error" });
@@ -316,6 +341,48 @@ async function run() {
         res
           .status(500)
           .send({ success: false, message: "Failed to delete task" });
+      }
+    });
+
+    //payment api for purchaseCoin
+    app.post("/api/payments", async (req, res) => {
+      try {
+        const { email, coins, amount, paymentMethod, paidAt } = req.body;
+
+        const coinAmount = Number(coins);
+        const amountValue = Number(amount);
+
+        if (!email || isNaN(coinAmount) || isNaN(amountValue)) {
+          return res
+            .status(400)
+            .send({ success: false, message: "Invalid fields" });
+        }
+
+        // Save payment
+        await paymentsCollection.insertOne({
+          email,
+          coins: coinAmount,
+          amount: amountValue,
+          paymentMethod,
+          paidAt,
+        });
+
+        // Update coin balance
+        const updateResult = await usersCollection.updateOne(
+          { email },
+          { $inc: { coins: coinAmount } }
+        );
+
+        if (updateResult.modifiedCount === 0) {
+          return res
+            .status(404)
+            .send({ success: false, message: "User not found" });
+        }
+
+        res.send({ success: true });
+      } catch (error) {
+        console.error("Payment error:", error);
+        res.status(500).send({ success: false, message: "Server Error" });
       }
     });
 
