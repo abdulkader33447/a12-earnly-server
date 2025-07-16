@@ -200,6 +200,69 @@ async function run() {
       }
     });
 
+    //task object getting api
+
+    // app.get("/available/tasks", async (req, res) => {
+    //   const { id } = req.params;
+
+    //   if (!ObjectId.isValid(id)) {
+    //     return res
+    //       .status(400)
+    //       .send({ success: false, message: "Invalid task ID" });
+    //   }
+
+    //   try {
+    //     const task = await tasksCollection.findOne({ _id: new ObjectId(id) });
+
+    //     if (!task) {
+    //       return res
+    //         .status(404)
+    //         .send({ success: false, message: "Task not found" });
+    //     }
+
+    //     task.required_workers = parseInt(task.required_workers) || 0;
+    //     task.payable_amount = parseFloat(task.payable_amount) || 0;
+    //     task.total_cost = parseFloat(task.total_cost) || 0;
+
+    //     res.send({ success: true, task });
+    //   } catch (error) {
+    //     console.error("Error getting task by ID:", error);
+    //     res.status(500).send({ success: false, message: "Server Error" });
+    //   }
+    // });
+
+    app.get("/available/tasks", async (req, res) => {
+      try {
+        const tasks = await tasksCollection
+          .find({ required_workers: { $gt: "0" }, status: "pending" })
+          .sort({ createdAt: -1 })
+          .toArray();
+
+        res.send({ success: true, tasks });
+      } catch (error) {
+        console.error("Error fetching available tasks:", error);
+        res.status(500).send({ success: false, message: "Server Error" });
+      }
+    });
+
+    //spasific task getting api
+    app.get("/tasks/:id", async (req, res) => {
+      const { id } = req.params;
+      if (!ObjectId.isValid(id)) {
+        return res.status(400).send({ success: false, message: "Invalid ID" });
+      }
+
+      const task = await tasksCollection.findOne({ _id: new ObjectId(id) });
+
+      if (!task) {
+        return res
+          .status(404)
+          .send({ success: false, message: "Task not found" });
+      }
+
+      res.send({ success: true, task });
+    });
+
     // 🪙 Update user coin balance
     app.patch("/users/coins/:email", async (req, res) => {
       try {
@@ -303,6 +366,7 @@ async function run() {
 
     //delete a data from task collection
 
+    // delete api
     app.delete("/tasks/:id", async (req, res) => {
       const { id } = req.params;
 
