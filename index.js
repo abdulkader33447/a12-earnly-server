@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
+const { v4: uuidv4 } = require("uuid");
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 dotenv.config();
@@ -26,7 +27,7 @@ const client = new MongoClient(uri, {
 async function run() {
   try {
     // Connect the client to the server	(optional starting in v4.7)
-    await client.connect();
+    // await client.connect();
 
     const db = client.db("earnlyDB");
     const usersCollection = db.collection("users");
@@ -358,6 +359,10 @@ async function run() {
             .send({ success: false, message: "Invalid fields" });
         }
 
+        const transactionId = `txn_${Date.now()}_${Math.floor(
+          Math.random() * 10000
+        )}`;
+
         // Save payment
         await paymentsCollection.insertOne({
           email,
@@ -365,6 +370,7 @@ async function run() {
           amount: amountValue,
           paymentMethod,
           paidAt,
+          transactionId,
         });
 
         // Update coin balance
@@ -379,15 +385,39 @@ async function run() {
             .send({ success: false, message: "User not found" });
         }
 
-        res.send({ success: true });
+        res.send({ success: true, transactionId });
       } catch (error) {
         console.error("Payment error:", error);
         res.status(500).send({ success: false, message: "Server Error" });
       }
     });
 
+    //payment history api
+    app.get("/api/payments/history", async (req, res) => {
+      try {
+        const { email } = req.query;
+
+        if (!email) {
+          return res
+            .status(400)
+            .send({ success: false, message: "Email is required" });
+        }
+
+        const payments = await paymentsCollection
+          .find({ email })
+          .sort({ paidAt: -1 }) // newest fast
+          .toArray();
+        res.send({ success: true, payments });
+      } catch (error) {
+        console.error("Fetch payment history error:", error);
+        res
+          .status(500)
+          .send({ success: false, message: "Internal Server Error" });
+      }
+    });
+
     // Send a ping to confirm a successful connection
-    await client.db("admin").command({ ping: 1 });
+    // await client.db("admin").command({ ping: 1 });
     console.log(
       "Pinged your deployment. You successfully connected to MongoDB!"
     );
