@@ -33,6 +33,7 @@ async function run() {
     const usersCollection = db.collection("users");
     const tasksCollection = db.collection("tasks");
     const paymentsCollection = db.collection("payments");
+    const submissionsCollection = db.collection("submissions");
 
     //create user
     app.post("/users", async (req, res) => {
@@ -142,7 +143,7 @@ async function run() {
 
       try {
         const user = await usersCollection.findOne({ email });
-        console.log("get user", user);
+        // console.log("get user", user);
 
         if (!user) {
           return res.status(404).send({ message: "user not found" });
@@ -245,7 +246,7 @@ async function run() {
       }
     });
 
-    //spasific task getting api
+    //specific task getting api
     app.get("/tasks/:id", async (req, res) => {
       const { id } = req.params;
       if (!ObjectId.isValid(id)) {
@@ -477,6 +478,85 @@ async function run() {
         res
           .status(500)
           .send({ success: false, message: "Internal Server Error" });
+      }
+    });
+
+    //task submit api
+    app.post("/submissions", async (req, res) => {
+      try {
+        const {
+          task_id,
+          title,
+          payable_amount,
+          worker_email,
+          worker_name,
+          buyer_name,
+          buyer_email,
+          submission_details,
+          submission_date,
+          status,
+        } = req.body;
+        console.log(req.body);
+
+        if (
+          !task_id ||
+          !title ||
+          !payable_amount ||
+          !worker_email ||
+          !worker_name ||
+          !buyer_name ||
+          !buyer_email ||
+          !submission_details ||
+          !submission_date ||
+          !status
+        ) {
+          return res.status(400).send({ message: "Missing required fields" });
+        }
+
+        const submission = {
+          task_id,
+          title,
+          payable_amount,
+          worker_email,
+          worker_name,
+          buyer_name,
+          buyer_email,
+          submission_details,
+          submission_date,
+          status,
+        };
+
+        const result = await submissionsCollection.insertOne(submission);
+        res.status(201).send({ insertedId: result.insertedId });
+      } catch (error) {
+        console.error("Error saving submission:", error);
+        res.status(500).send({ message: "Server error" });
+      }
+    });
+
+    // api for adding "deliveed" in the task 
+    app.patch("/tasks/:id/delivered", async (req, res) => {
+      try {
+        const { id } = req.params;
+        
+        const { delivered = true } = req.body;
+
+        const result = await tasksCollection.updateOne(
+          { _id: new ObjectId(id) },
+          { $set: { delivered } }
+        );
+
+        if (result.matchedCount === 0) {
+          return res.status(404).send({ message: "Task not found" });
+        }
+
+        res.send({
+          message: "Task updated with delivered field",
+          modifiedCount: result.modifiedCount,
+        });
+      } catch (error) {
+        console.error("Error updating task:", error);
+        res.status(500).send({ message: "Server error" });
       }
     });
 
