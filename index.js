@@ -534,11 +534,11 @@ async function run() {
       }
     });
 
-    // api for adding "deliveed" in the task 
+    // api for adding "deliveed" in the task
     app.patch("/tasks/:id/delivered", async (req, res) => {
       try {
         const { id } = req.params;
-        
+
         const { delivered = true } = req.body;
 
         const result = await tasksCollection.updateOne(
@@ -557,6 +557,197 @@ async function run() {
       } catch (error) {
         console.error("Error updating task:", error);
         res.status(500).send({ message: "Server error" });
+      }
+    });
+
+    //get submission status for worker
+    // app.get("/submissions/status/:id", async (req, res) => {
+    //   const submissionId = req.params.id;
+
+    //   try {
+    //     const query = { _id: new ObjectId(submissionId) };
+    //     const submission = await submissionsCollection.findOne(query, {
+    //       projection: { status: 1 },
+    //     });
+
+    //     if (!submission) {
+    //       return res.status(404).json({ message: "Submission not found" });
+    //     }
+
+    //     res.json({ status: submission.status });
+    //   } catch (error) {
+    //     console.error("Error fetching submission status:", error);
+    //     res.status(500).json({ message: "Internal server error" });
+    //   }
+    // });
+    app.get("/submissions/status/:id", async (req, res) => {
+      const taskId = req.params.id;
+
+      try {
+        // query by task_id as string
+        const query = { task_id: taskId };
+        const submission = await submissionsCollection.findOne(query, {
+          projection: { status: 1 },
+        });
+
+        if (!submission) {
+          return res.status(404).json({ message: "Submission not found" });
+        }
+
+        res.json({ status: submission.status });
+      } catch (error) {
+        console.error("Error fetching submission status:", error);
+        res.status(500).json({ message: "Internal server error" });
+      }
+    });
+
+    //buyer stats
+    app.get("/buyer-stats", async (req, res) => {
+      try {
+        const email = req.query.email;
+
+        if (!email) {
+          return res.status(400).send({ error: "Email is required" });
+        }
+
+        //  Fetch tasks added by the buyer
+        const tasks = await tasksCollection.find({ email: email }).toArray();
+
+        const totalTaskCount = tasks.length;
+        const pendingWorkerCount = tasks.reduce((sum, task) => {
+          return sum + parseInt(task.required_workers || 0);
+        }, 0);
+
+        //  Fetch payments made by the buyer
+        const payments = await paymentsCollection
+          .find({ email: email })
+          .toArray();
+
+        const totalPayment = payments.reduce((sum, payment) => {
+          return sum + parseFloat(payment.amount || 0);
+        }, 0);
+
+        //  Return result
+        res.send({
+          totalTaskCount,
+          pendingWorkerCount,
+          totalPayment: parseFloat(totalPayment.toFixed(2)),
+        });
+      } catch (error) {
+        console.error("Buyer Stats API error:", error);
+        res.status(500).send({ error: "Internal Server Error" });
+      }
+    });
+
+    // GET all pending submissions for a buyer's tasks
+    app.get("/buyer-pending-tasks", async (req, res) => {
+      try {
+        const buyerEmail = req.query.email;
+        if (!buyerEmail) {
+          return res.status(400).send({ message: "Email is required" });
+        }
+
+        const submissions = await submissionsCollection
+          .find({ buyer_email: buyerEmail, status: "pending" })
+          .toArray();
+
+        res.send(submissions);
+      } catch (error) {
+        res.status(500).send({ message: "Failed to fetch submissions", error });
+      }
+    });
+
+    //task status update on submission collection
+    app.patch("/submissions/approve/:id", async (req, res) => {
+      try {
+        const submissionId = req.params.id;
+        const submission = await submissionsCollection.findOne({
+          _id: new ObjectId(submissionId),
+        });
+
+        if (!submission) {
+          return res.status(404).send({ message: "Submission not found" });
+        }
+
+        const workerEmail = submission.worker_email;
+        const payableAmount = parseFloat(submission.payable_amount);
+
+        await usersCollection.updateOne(
+          { email: workerEmail },
+          { $inc: { coins: payableAmount } }
+        );
+
+        const result = await submissionsCollection.updateOne(
+          { _id: new ObjectId(submissionId) },
+          { $set: { status: "approved" } }
+        );
+
+        res.send({ message: "Submission approved and coins updated", result });
+      } catch (error) {
+        res
+          .status(500)
+          .send({ message: "Failed to approve submission", error });
+      }
+    });
+
+    // PATCH /submissions/reject/:id
+    app.patch("/submissions/reject/:id", async (req, res) => {
+      try {
+        const submissionId = req.params.id;
+
+        // Step 1: Find the submission
+        const submission = await submissionsCollection.findOne({
+          _id: new ObjectId(submissionId),
+        });
+
+        if (!submission) {
+          return res.status(404).send({ message: "Submission not found" });
+        }
+
+        // Correct field name: task_id, not taskId
+        const taskId = submission.task_id;
+        if (!taskId) {
+          return res
+            .status(400)
+            .send({ message: "Task ID missing in submission" });
+        }
+
+        // Step 2: Update submission status to "rejected"
+        const result1 = await submissionsCollection.updateOne(
+          { _id: new ObjectId(submissionId) },
+          { $set: { status: "rejected" } }
+        );
+
+        // Step 3: Increase required_workers by 1
+        // Make sure to convert string to Number before $inc
+        const task = await tasksCollection.findOne({
+          _id: new ObjectId(taskId),
+        });
+
+        if (!task) {
+          return res.status(404).send({ message: "Task not found" });
+        }
+
+        let requiredWorkers = parseInt(task.required_workers);
+        if (isNaN(requiredWorkers)) {
+          requiredWorkers = 0; // fallback to 0 if parse fails
+        }
+
+        const result2 = await tasksCollection.updateOne(
+          { _id: new ObjectId(taskId) },
+          { $set: { required_workers: requiredWorkers + 1 } }
+        );
+
+        res.send({
+          message: "Submission rejected and worker slot reopened",
+          submissionUpdate: result1,
+          taskUpdate: result2,
+        });
+      } catch (error) {
+        console.error("Reject API Error:", error);
+        res
+          .status(500)
+          .send({ message: "Internal server error", error: error.message });
       }
     });
 
