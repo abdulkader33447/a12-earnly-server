@@ -34,6 +34,7 @@ async function run() {
     const tasksCollection = db.collection("tasks");
     const paymentsCollection = db.collection("payments");
     const submissionsCollection = db.collection("submissions");
+    const withdrawalsCollection = db.collection("withdraws");
 
     //create user
     app.post("/users", async (req, res) => {
@@ -156,6 +157,11 @@ async function run() {
       }
     });
 
+    //update user coins when withdraw
+    // app.patch("/",async(req,res)=>{
+
+    // })
+
     // update last login
     app.patch("/users/lastLogin", async (req, res) => {
       try {
@@ -232,10 +238,11 @@ async function run() {
     //   }
     // });
 
+    //task object getting api
     app.get("/available/tasks", async (req, res) => {
       try {
         const tasks = await tasksCollection
-          .find({ required_workers: { $gt: "0" }, status: "pending" })
+          .find({ required_workers: { $gt: 0 }, status: "pending" })
           .sort({ createdAt: -1 })
           .toArray();
 
@@ -264,18 +271,20 @@ async function run() {
       res.send({ success: true, task });
     });
 
-    // 🪙 Update user coin balance
+    // 🪙 Update users coin balance
     app.patch("/users/coins/:email", async (req, res) => {
       try {
         const email = req.params.email;
         const { coins } = req.body;
 
+        //input check
         if (!email || coins === undefined) {
           return res
             .status(400)
             .send({ message: "Email and coins are required" });
         }
 
+        //update db
         const result = await usersCollection.updateOne(
           { email },
           { $set: { coins: coins } }
@@ -317,7 +326,7 @@ async function run() {
           sort: { createdAt: -1 },
         };
 
-        console.log("task query", query);
+        // console.log("task query", query);
 
         const tasks = await tasksCollection.find(query, option).toArray();
         res.send(tasks);
@@ -368,6 +377,7 @@ async function run() {
     //delete a data from task collection
 
     // delete api
+
     app.delete("/tasks/:id", async (req, res) => {
       const { id } = req.params;
 
@@ -496,7 +506,7 @@ async function run() {
           submission_date,
           status,
         } = req.body;
-        console.log(req.body);
+        // console.log(req.body);
 
         if (
           !task_id ||
@@ -531,6 +541,21 @@ async function run() {
       } catch (error) {
         console.error("Error saving submission:", error);
         res.status(500).send({ message: "Server error" });
+      }
+    });
+
+    //post withdrawals
+    app.post("/withdrawals", async (req, res) => {
+      const withdrawal = req.body;
+
+      const result = await withdrawalsCollection.insertOne(withdrawal);
+
+      if (result.insertedId) {
+        res.send({ insertedId: result.insertedId, success: true });
+      } else {
+        res
+          .status(500)
+          .send({ message: "Failed to insert withdrawal request" });
       }
     });
 
@@ -580,6 +605,7 @@ async function run() {
     //     res.status(500).json({ message: "Internal server error" });
     //   }
     // });
+
     app.get("/submissions/status/:id", async (req, res) => {
       const taskId = req.params.id;
 
@@ -717,6 +743,7 @@ async function run() {
           { _id: new ObjectId(submissionId) },
           { $set: { status: "rejected" } }
         );
+        // console.log("modified count", result1.modifiedCount);
 
         // Step 3: Increase required_workers by 1
         // Make sure to convert string to Number before $inc
@@ -748,6 +775,26 @@ async function run() {
         res
           .status(500)
           .send({ message: "Internal server error", error: error.message });
+      }
+    });
+
+    // GET all submissions by a worker (user) using their email
+    app.get("/submissions/user/:email", async (req, res) => {
+      const email = req.params.email;
+
+      try {
+        const submissions = await submissionsCollection
+          .find({ worker_email: email })
+          .toArray();
+
+        res.json({
+          success: true,
+          count: submissions.length,
+          submissions,
+        });
+      } catch (error) {
+        console.error("Error fetching submissions by user:", error);
+        res.status(500).json({ success: false, message: "Server error" });
       }
     });
 
