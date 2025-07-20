@@ -2,6 +2,7 @@ const express = require("express");
 const cors = require("cors");
 const dotenv = require("dotenv");
 const { v4: uuidv4 } = require("uuid");
+
 const { MongoClient, ServerApiVersion, ObjectId } = require("mongodb");
 
 dotenv.config();
@@ -157,6 +158,40 @@ async function run() {
       }
     });
 
+    //get all users for admin from usersCollection
+    app.get("/users/for/admin", async (req, res) => {
+      try {
+        const users = await usersCollection.find().toArray();
+
+        const totalWorker = users.filter((user) => user.category === "worker");
+        const totalBuyer = users.filter((user) => user.category === "buyer");
+        const totalCoin = users.reduce(
+          (sum, user) => sum + (user.coins || 0),
+          0
+        );
+
+        res.send({
+          totalWorker: totalWorker.length,
+          totalBuyer: totalBuyer.length,
+          totalCoin: totalCoin,
+        });
+      } catch (error) {
+        console.error("Failed to fetch users:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    //get api for admin from paymentsCollection
+    app.get("/payments", async (req, res) => {
+      try {
+        const payments = await paymentsCollection.find().toArray();
+        res.send(payments);
+      } catch (error) {
+        console.error("Failed to fetch payment", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
     //update user coins when withdraw
     // app.patch("/",async(req,res)=>{
 
@@ -300,6 +335,24 @@ async function run() {
       } catch (error) {
         console.error("Error updating coin", error);
         res.status(500).send({ message: "Internal server error" });
+      }
+    });
+
+    //update users coins when approve withdraw
+    app.patch("/users/decrease-coins/:email", async (req, res) => {
+      const email = req.params.email;
+      const { coins } = req.body; // Number of coins to deduct
+
+      try {
+        const result = await usersCollection.updateOne(
+          { email },
+          { $inc: { coins: -coins } }
+        );
+
+        res.send(result);
+      } catch (error) {
+        console.error("Coin deduction failed:", error);
+        res.status(500).send({ message: "Internal Server Error" });
       }
     });
 
@@ -548,14 +601,118 @@ async function run() {
     app.post("/withdrawals", async (req, res) => {
       const withdrawal = req.body;
 
-      const result = await withdrawalsCollection.insertOne(withdrawal);
+      const user = await usersCollection.findOne({
+        email: withdrawal.worker_email,
+      });
+      const userCoin = user.coins;
+      // console.log("mainCoins", mainCoins);
 
-      if (result.insertedId) {
-        res.send({ insertedId: result.insertedId, success: true });
+      const pendingWithdraw = await withdrawalsCollection
+        .find({
+          worker_email: withdrawal.worker_email,
+          status: "pending",
+        })
+        .sort({ withdraw_date: -1 })
+        .toArray();
+      const totalPendingAmount = pendingWithdraw.reduce(
+        (sum, item) => sum + (item.withdrawal_coin || 0),
+        0
+      );
+      const remainingWithdrawableCoins = userCoin - totalPendingAmount;
+      if (withdrawal.withdrawal_coin < 200) {
+        res.status(400).send({
+          message: "You can't withdraw less than 200 coins!",
+          success: false,
+        });
+      }
+
+      if (remainingWithdrawableCoins >= withdrawal.withdrawal_coin) {
+        const result = await withdrawalsCollection.insertOne(withdrawal);
+
+        if (result.insertedId) {
+          res.send({ insertedId: result.insertedId, success: true });
+        } else {
+          res
+            .status(500)
+            .send({ message: "Failed to insert withdrawal request" });
+        }
       } else {
-        res
-          .status(500)
-          .send({ message: "Failed to insert withdrawal request" });
+        res.status(400).send({
+          message: "Insuffient balance!",
+          success: false,
+        });
+      }
+    });
+
+    //get withdraw api for admin from withdrawalsCollection
+    app.get("/withdraws", async (req, res) => {
+      try {
+        const withdraws = await withdrawalsCollection
+          .find({ status: "pending" })
+          .sort({ withdraw_date: -1 })
+          .toArray();
+        res.send({ success: true, withdraws });
+      } catch (error) {
+        console.error("Failed to fetching withdraws", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    //get api from withdrawCollection based on user for pending withdraw
+    app.get("/withdraw/user/pending", async (req, res) => {
+      try {
+        const { email } = req.query;
+
+        if (!email) {
+          return res
+            .status(400)
+            .send({ success: false, message: "Email is required" });
+        }
+        const user = await usersCollection.findOne({ email });
+        const userCoin = user.coins;
+        // console.log("mainCoins", mainCoins);
+
+        const pendingWithdraw = await withdrawalsCollection
+          .find({
+            worker_email: email,
+            status: "pending",
+          })
+          .sort({ withdraw_date: -1 })
+          .toArray();
+        const totalPendingAmount = pendingWithdraw.reduce(
+          (sum, item) => sum + (item.withdrawal_coin || 0),
+          0
+        );
+        const remainingWithdrawableCoins = userCoin - totalPendingAmount;
+        res.send({ success: true, pendingWithdraw });
+        // console.log("totalPendingAmount", totalPendingAmount);
+      } catch (error) {
+        console.error("Failed to fetching");
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
+    //patch api for update withdraw status
+    app.patch("/withdraw/approve/:id", async (req, res) => {
+      try {
+        const withdrawId = req.params.id;
+        const withdraw = await withdrawalsCollection.findOne({
+          _id: new ObjectId(withdrawId),
+        });
+
+        if (!withdraw) {
+          return res.status(404).send({ message: "Withdraw not found" });
+        }
+
+        // const workerEmail = withdraw.worker_email;
+
+        const result = await withdrawalsCollection.updateOne(
+          { _id: new ObjectId(withdrawId) },
+          { $set: { status: "approved" } }
+        );
+        res.send({ message: "Withdraw requist approved", result });
+      } catch (error) {
+        res.status(500).send({ message: "Failed to approve withdraw", error });
       }
     });
 
