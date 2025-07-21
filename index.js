@@ -440,6 +440,35 @@ async function run() {
       }
     });
 
+    //get all the api for admin
+    app.get("/tasks/for/admin", async (req, res) => {
+      try {
+        const tasks = await tasksCollection.find().toArray();
+
+        if (tasks.length === 0) {
+          return res.status(404).send({ message: "Task not found" });
+        }
+        res.send(tasks);
+      } catch (error) {
+        console.error("Error fetching tasks", error);
+        res.status(500).send({ message: "failed to get tasks" });
+      }
+    });
+
+    //delete task api for admin
+    app.delete("/task/delete/:id", async (req, res) => {
+      const { id } = req.params;
+
+      try {
+        const result = await tasksCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: "Error deleting task", error });
+      }
+    });
+
     //task update api
     app.patch("/tasks/:id", async (req, res) => {
       const { id } = req.params;
