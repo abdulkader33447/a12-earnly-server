@@ -135,7 +135,19 @@ async function run() {
       }
     });
 
-    //get user
+    //get all of users for manage user
+    app.get("/users/for/manage/users", async (req, res) => {
+      try {
+        const users = await usersCollection.find().toArray();
+
+        res.send({ success: true, users });
+      } catch (error) {
+        console.error("Error fetching users:", error);
+        res.status(500).send({ success: false, message: "Server Error" });
+      }
+    });
+
+    //get user based on email
     app.get("/users", async (req, res) => {
       const email = req.query.email;
 
@@ -155,6 +167,45 @@ async function run() {
       } catch (error) {
         console.error("error fetching user category:", error);
         res.status(500).send({ message: "server error" });
+      }
+    });
+
+    //update user role
+    app.patch("/user/update/:id", async (req, res) => {
+      const id = req.params.id;
+      const { category } = req.body;
+
+      if (!category) {
+        return res.status(400).send({ message: "Category is required" });
+      }
+
+      const updateDoc = {
+        $set: { category },
+      };
+
+      try {
+        const result = await usersCollection.updateOne(
+          { _id: new ObjectId(id) },
+          updateDoc
+        );
+
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: "Update failed", err: error });
+      }
+    });
+
+    //delete user
+    app.delete("/user/delete/:id", async (req, res) => {
+      const id = req.params.id;
+
+      try {
+        const result = await usersCollection.deleteOne({
+          _id: new ObjectId(id),
+        });
+        res.send(result);
+      } catch (error) {
+        res.status(500).send({ message: "Error deleting user", error });
       }
     });
 
@@ -597,7 +648,7 @@ async function run() {
       }
     });
 
-    //post withdrawals
+    //post withdrawals with
     app.post("/withdrawals", async (req, res) => {
       const withdrawal = req.body;
 
@@ -605,7 +656,7 @@ async function run() {
         email: withdrawal.worker_email,
       });
       const userCoin = user.coins;
-      // console.log("mainCoins", mainCoins);
+      // console.log("userCoin", userCoin);
 
       const pendingWithdraw = await withdrawalsCollection
         .find({
@@ -614,6 +665,8 @@ async function run() {
         })
         .sort({ withdraw_date: -1 })
         .toArray();
+
+      //reduce from withdraw collectin's pending withdraw
       const totalPendingAmount = pendingWithdraw.reduce(
         (sum, item) => sum + (item.withdrawal_coin || 0),
         0
@@ -626,6 +679,7 @@ async function run() {
         });
       }
 
+      //Checking whether a specific user has withdrawable coins after requesting a withdrawal
       if (remainingWithdrawableCoins >= withdrawal.withdrawal_coin) {
         const result = await withdrawalsCollection.insertOne(withdrawal);
 
@@ -679,6 +733,7 @@ async function run() {
           })
           .sort({ withdraw_date: -1 })
           .toArray();
+
         const totalPendingAmount = pendingWithdraw.reduce(
           (sum, item) => sum + (item.withdrawal_coin || 0),
           0
