@@ -243,6 +243,27 @@ async function run() {
       }
     });
 
+    //get best worker
+    app.get("/best-workers", async (req, res) => {
+      try {
+        const topWorkers = await usersCollection
+          .find({ category: "worker" })
+          .sort({ coins: -1 })
+          .limit(6)
+          .project({
+            displayName: 1,
+            photoURL: 1,
+            coins: 1,
+          })
+          .toArray();
+
+        res.send(topWorkers);
+      } catch (error) {
+        console.error("Error fetching top workers:", error);
+        res.status(500).send({ message: "Internal Server Error" });
+      }
+    });
+
     //update user coins when withdraw
     // app.patch("/",async(req,res)=>{
 
